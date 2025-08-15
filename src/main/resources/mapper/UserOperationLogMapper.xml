@@ -1,52 +1,144 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="io.github.asthenia0412.zippertablemodel.mapper.UserOperationLogMapper">
-    <!-- Insert a new operation log -->
-    <insert id="insertLog" parameterType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog" useGeneratedKeys="true" keyProperty="logId">
-        INSERT INTO user_operation_log (user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by)
-        VALUES (#{userId}, #{operationType}, #{operationObject}, #{objectId}, #{beforeState}, #{afterState}, #{versionStart}, #{versionEnd}, #{isCurrent}, #{createdBy})
+
+    <!--
+        插入新的操作日志记录
+        功能：将用户操作记录持久化到数据库
+        参数：UserOperationLog对象（自动匹配属性）
+        返回值：自动生成的主键logId会回填到参数对象中
+    -->
+    <insert id="insertLog" parameterType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog"
+            useGeneratedKeys="true" keyProperty="logId">
+        INSERT INTO user_operation_log (
+            user_id,
+            operation_type,
+            operation_object,
+            object_id,
+            before_state,
+            after_state,
+            version_start,
+            version_end,
+            is_current,
+            created_by
+        ) VALUES (
+                     #{userId},
+                     #{operationType},
+                     #{operationObject},
+                     #{objectId},
+                     #{beforeState},
+                     #{afterState},
+                     #{versionStart},
+                     #{versionEnd},
+                     #{isCurrent},
+                     #{createdBy}
+                 )
     </insert>
 
-    <!-- Update previous log to set version_end and is_current -->
+    <!--
+        更新前一条日志记录（版本控制）
+        功能：当插入新日志时，将旧记录的版本结束时间设为新记录的开始时间，并标记为非当前版本
+        业务逻辑：实现日志版本链的关键操作
+    -->
     <update id="updatePreviousLog" parameterType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
         UPDATE user_operation_log
-        SET version_end = #{versionStart}, is_current = FALSE
-        WHERE object_id = #{objectId} AND is_current = TRUE
+        SET
+        version_end = #{versionStart},  <!-- 设置旧记录的结束时间为新记录的开始时间 -->
+        is_current = FALSE              <!-- 标记旧记录为非当前版本 -->
+        WHERE
+        object_id = #{objectId}
+        AND is_current = TRUE           <!-- 只更新当前最新记录 -->
     </update>
 
-    <!-- Find current log for an object -->
-    <select id="findCurrentByObjectId" parameterType="string" resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
-        SELECT log_id, user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by, created_at
+    <!--
+        查询对象的当前状态
+        功能：获取指定对象最新的操作记录
+        参数：objectId（对象ID）
+        返回值：完整的UserOperationLog对象
+    -->
+    <select id="findCurrentByObjectId" parameterType="string"
+            resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
+        SELECT
+        log_id, user_id, operation_type, operation_object,
+        object_id, before_state, after_state,
+        version_start, version_end, is_current,
+        created_by, created_at
         FROM user_operation_log
-        WHERE object_id = #{objectId} AND is_current = TRUE
+        WHERE
+        object_id = #{objectId}
+        AND is_current = TRUE           <!-- 只查询当前有效记录 -->
     </select>
 
-    <!-- Find logs within a time range for an object -->
+    <!--
+        按时间范围查询操作历史
+        功能：查询某个对象在指定时间段内的所有操作记录
+        参数：
+            - objectId 对象ID
+            - startTime 开始时间
+            - endTime 结束时间
+        排序：按操作时间降序（最新操作在前）
+    -->
     <select id="findByTimeRange" resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
-        SELECT log_id, user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by, created_at
+        SELECT
+        log_id, user_id, operation_type, operation_object,
+        object_id, before_state, after_state,
+        version_start, version_end, is_current,
+        created_by, created_at
         FROM user_operation_log
-        WHERE object_id = #{objectId}
-        AND version_start &lt;= #{endTime}
-        AND version_end >= #{startTime}
-        ORDER BY version_start DESC
+        WHERE
+        object_id = #{objectId}
+        AND version_start &lt;= #{endTime}    <!-- 转义小于号 -->
+        AND version_end >= #{startTime}       <!-- 记录的时间范围与查询范围有交集 -->
+        ORDER BY version_start DESC              <!-- 按操作时间降序 -->
     </select>
 
-    <!-- Find logs by user ID and operation type -->
+    <!--
+        按用户和操作类型查询日志
+        功能：组合查询特定用户的操作记录
+        参数：
+            - userId 用户ID
+            - operationType 操作类型（如CREATE/UPDATE等）
+        限制：最多返回100条记录（防止数据量过大）
+    -->
     <select id="findByUserIdAndType" resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
-        SELECT log_id, user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by, created_at
+        SELECT
+        log_id, user_id, operation_type, operation_object,
+        object_id, before_state, after_state,
+        version_start, version_end, is_current,
+        created_by, created_at
         FROM user_operation_log
-        WHERE user_id = #{userId}
-          AND operation_type = #{operationType}
+        WHERE
+        user_id = #{userId}
+        AND operation_type = #{operationType}
         ORDER BY created_at DESC
-            LIMIT 100
+        LIMIT 100                                <!-- 限制返回结果数量 -->
     </select>
 
-    <!-- Batch insert logs for high-throughput scenarios -->
+    <!--
+        批量插入操作日志
+        功能：高性能批量插入多条日志记录
+        参数：UserOperationLog对象列表
+        注意：使用MySQL的批量插入语法，显著提高写入性能
+    -->
     <insert id="batchInsertLogs" parameterType="java.util.List">
-        INSERT INTO user_operation_log (user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by)
-        VALUES
+        INSERT INTO user_operation_log (
+        user_id, operation_type, operation_object,
+        object_id, before_state, after_state,
+        version_start, version_end, is_current, created_by
+        ) VALUES
         <foreach collection="list" item="log" separator=",">
-            (#{log.userId}, #{log.operationType}, #{log.operationObject}, #{log.objectId}, #{log.beforeState}, #{log.afterState}, #{log.versionStart}, #{log.versionEnd}, #{log.isCurrent}, #{log.createdBy})
+            (
+            #{log.userId},
+            #{log.operationType},
+            #{log.operationObject},
+            #{log.objectId},
+            #{log.beforeState},
+            #{log.afterState},
+            #{log.versionStart},
+            #{log.versionEnd},
+            #{log.isCurrent},
+            #{log.createdBy}
+            )
         </foreach>
     </insert>
 </mapper>

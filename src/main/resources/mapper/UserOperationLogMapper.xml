@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="io.github.asthenia0412.zippertablemodel.mapper.UserOperationLogMapper">
+    <!-- Insert a new operation log -->
+    <insert id="insertLog" parameterType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog" useGeneratedKeys="true" keyProperty="logId">
+        INSERT INTO user_operation_log (user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by)
+        VALUES (#{userId}, #{operationType}, #{operationObject}, #{objectId}, #{beforeState}, #{afterState}, #{versionStart}, #{versionEnd}, #{isCurrent}, #{createdBy})
+    </insert>
+
+    <!-- Update previous log to set version_end and is_current -->
+    <update id="updatePreviousLog" parameterType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
+        UPDATE user_operation_log
+        SET version_end = #{versionStart}, is_current = FALSE
+        WHERE object_id = #{objectId} AND is_current = TRUE
+    </update>
+
+    <!-- Find current log for an object -->
+    <select id="findCurrentByObjectId" parameterType="string" resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
+        SELECT log_id, user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by, created_at
+        FROM user_operation_log
+        WHERE object_id = #{objectId} AND is_current = TRUE
+    </select>
+
+    <!-- Find logs within a time range for an object -->
+    <select id="findByTimeRange" resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
+        SELECT log_id, user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by, created_at
+        FROM user_operation_log
+        WHERE object_id = #{objectId}
+        AND version_start &lt;= #{endTime}
+        AND version_end >= #{startTime}
+        ORDER BY version_start DESC
+    </select>
+
+    <!-- Find logs by user ID and operation type -->
+    <select id="findByUserIdAndType" resultType="io.github.asthenia0412.zippertablemodel.model.UserOperationLog">
+        SELECT log_id, user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by, created_at
+        FROM user_operation_log
+        WHERE user_id = #{userId}
+          AND operation_type = #{operationType}
+        ORDER BY created_at DESC
+            LIMIT 100
+    </select>
+
+    <!-- Batch insert logs for high-throughput scenarios -->
+    <insert id="batchInsertLogs" parameterType="java.util.List">
+        INSERT INTO user_operation_log (user_id, operation_type, operation_object, object_id, before_state, after_state, version_start, version_end, is_current, created_by)
+        VALUES
+        <foreach collection="list" item="log" separator=",">
+            (#{log.userId}, #{log.operationType}, #{log.operationObject}, #{log.objectId}, #{log.beforeState}, #{log.afterState}, #{log.versionStart}, #{log.versionEnd}, #{log.isCurrent}, #{log.createdBy})
+        </foreach>
+    </insert>
+</mapper>
